@@ -375,7 +375,8 @@
 
     .table-wrap {
       width: 100%;
-      overflow-x: auto;
+      max-height: 420px;
+      overflow: auto;
       border-radius: 10px;
       background: #fff;
       border: 1px solid var(--border);
@@ -401,6 +402,9 @@
       color: var(--muted);
       font-weight: 700;
       user-select: none;
+      position: sticky;
+      top: 0;
+      z-index: 2;
     }
 
     .detail-table th.sortable {
@@ -416,41 +420,27 @@
       text-align: right;
     }
 
-    .detail-table tbody tr {
+    .detail-table tr.total-row td {
+      background: #f1f3f8;
+      font-weight: 700;
+      color: var(--text);
+      border-bottom: 2px solid var(--border);
+      position: sticky;
+      top: 37px;
+      z-index: 1;
+    }
+
+    .detail-table tbody tr:not(.total-row) {
       cursor: pointer;
       transition: background 0.15s;
     }
 
-    .detail-table tbody tr:hover {
+    .detail-table tbody tr:not(.total-row):hover {
       background: #f8f9ff;
     }
 
     .detail-table tbody tr:last-child td {
       border-bottom: none;
-    }
-
-    .metrics-strip {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-    }
-
-    .metric-mini {
-      background: #fff;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px;
-    }
-
-    .metric-mini-label {
-      font-size: 11px;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-
-    .metric-mini-val {
-      font-size: 14px;
-      font-weight: 700;
     }
 
     .empty-tip {
@@ -706,10 +696,6 @@
     }
 
     @media (max-width: 600px) {
-      .metrics-strip {
-        grid-template-columns: 1fr;
-      }
-
       .table-search-input {
         width: 140px;
       }
@@ -822,13 +808,6 @@
               </tbody>
             </table>
           </div>
-        </div>
-
-        <div class="panel-box">
-          <div class="panel-box-header">
-            <h3>⚡ 区间运营效率指标</h3>
-          </div>
-          <div id="businessMetrics" class="metrics-strip">加载中...</div>
         </div>
       </div>
     </div>
@@ -957,6 +936,10 @@
         .replace(/'/g, "&#39;");
     }
 
+    function escapeJsString(str) {
+      return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    }
+
     function calcItemProfit(disc) {
       const buyPrice = Number(disc.purchase_price || 0);
       const sellPrice = Number(disc.selling_price || 0);
@@ -974,10 +957,16 @@
     }
 
     function loadGames() {
-      fetch(`${SUPABASE_URL}/rest/v1/games_inventory?select=*`, {
-        headers: { apikey: SUPABASE_KEY }
+      fetch(`${SUPABASE_URL}/rest/v1/games_inventory?select=*&limit=5000`, {
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`
+        }
       })
-        .then(res => res.json())
+        .then(res => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
         .then(data => {
           rawDiscsData = Array.isArray(data) ? data : [];
           renderDashboardAndList();
@@ -986,21 +975,21 @@
         .catch(error => {
           console.error("加载数据失败:", error);
           document.getElementById("result").innerHTML =
-            `<div style="text-align: center; color: #d63031; padding: 40px 0;">网络加载失败，请检查网络</div>`;
+            `<div style="text-align: center; color: #d63031; padding: 40px 0;">网络加载失败，请检查网络或跨域配置</div>`;
         });
     }
 
     function switchTab(filter, btnElement) {
       currentFilter = filter;
       document.querySelectorAll(".tab-btn").forEach(btn => btn.classList.remove("active"));
-      btnElement.classList.add("active");
+      if (btnElement) btnElement.classList.add("active");
       renderDashboardAndList();
     }
 
     function sortGamesBy(sortKey, btnElement) {
       currentSort = sortKey;
       document.querySelectorAll(".sort-btn").forEach(btn => btn.classList.remove("active"));
-      btnElement.classList.add("active");
+      if (btnElement) btnElement.classList.add("active");
       renderDashboardAndList();
     }
 
@@ -1107,7 +1096,7 @@
         const avgCost = g.total_qty > 0 ? Math.round(g.total_cost / g.total_qty) : 0;
         const avgProfit = g.sold_qty > 0 ? g.total_profit / g.sold_qty : 0;
         const safeName = escapeHtml(g.game_name);
-        const jsName = g.game_name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+        const jsName = escapeJsString(g.game_name);
 
         if (historicalDisc?.is_historical) {
           return `
@@ -1157,6 +1146,7 @@
 
     function updateRangeBadge() {
       const badge = document.getElementById("analyticsRangeBadge");
+      if (!badge) return;
       if (analyticsStartDate && analyticsEndDate) {
         badge.textContent = `${analyticsStartDate} ~ ${analyticsEndDate}`;
       } else if (analyticsStartDate) {
@@ -1222,23 +1212,24 @@
     function switchTimeDimension(dim, btnElement) {
       currentTimeDimension = dim;
       document.querySelectorAll(".time-btn").forEach(btn => btn.classList.remove("active"));
-      btnElement.classList.add("active");
+      if (btnElement) btnElement.classList.add("active");
       renderAnalytics();
     }
 
     function handleDetailSearch() {
       const input = document.getElementById("detailSearchInput");
       const clearBtn = document.getElementById("detailSearchClear");
-      detailSearchKeyword = input.value.trim().toLowerCase();
-      clearBtn.style.display = detailSearchKeyword ? "inline-block" : "none";
+      detailSearchKeyword = (input?.value || "").trim().toLowerCase();
+      if (clearBtn) clearBtn.style.display = detailSearchKeyword ? "inline-block" : "none";
       renderAnalytics();
     }
 
     function clearDetailSearch() {
       const input = document.getElementById("detailSearchInput");
-      input.value = "";
+      if (input) input.value = "";
       detailSearchKeyword = "";
-      document.getElementById("detailSearchClear").style.display = "none";
+      const clearBtn = document.getElementById("detailSearchClear");
+      if (clearBtn) clearBtn.style.display = "none";
       renderAnalytics();
     }
 
@@ -1264,52 +1255,43 @@
       updateTableSortArrows();
 
       let soldDiscs = rawDiscsData.filter(d => d.status === "已售出" && d.sold_date);
-      if (analyticsStartDate) {
-        soldDiscs = soldDiscs.filter(d => d.sold_date >= analyticsStartDate);
-      }
-      if (analyticsEndDate) {
-        soldDiscs = soldDiscs.filter(d => d.sold_date <= analyticsEndDate);
-      }
+      if (analyticsStartDate) soldDiscs = soldDiscs.filter(d => d.sold_date >= analyticsStartDate);
+      if (analyticsEndDate) soldDiscs = soldDiscs.filter(d => d.sold_date <= analyticsEndDate);
 
-      // 1. 时间维度卡片
+      // 1. 时间维度明细卡片
       const timeMap = {};
       soldDiscs.forEach(disc => {
         let key = disc.sold_date;
-        if (currentTimeDimension === "month") key = disc.sold_date.substring(0, 7);
-        else if (currentTimeDimension === "year") key = disc.sold_date.substring(0, 4);
+        if (currentTimeDimension === "month") key = disc.sold_date.slice(0, 7);
+        else if (currentTimeDimension === "year") key = disc.sold_date.slice(0, 4);
 
         if (!timeMap[key]) timeMap[key] = { profit: 0, count: 0, sales: 0 };
-        const sellPrice = Number(disc.selling_price || 0);
         timeMap[key].profit += calcItemProfit(disc);
-        timeMap[key].sales += sellPrice;
+        timeMap[key].sales += Number(disc.selling_price || 0);
         timeMap[key].count += disc.is_historical ? Number(disc.total_copies || 0) : 1;
       });
 
       const sortedTimes = Object.keys(timeMap).sort().reverse();
-      const timeHtml = sortedTimes.map(t => {
-        const item = timeMap[t];
-        return `
-          <div class="time-card">
-            <div class="time-card-date">${escapeHtml(t)}</div>
-            <div class="time-card-profit" style="color:${item.profit >= 0 ? '#00b894' : '#d63031'};">
-              ¥${formatMoney(item.profit)}
-            </div>
-            <div class="time-card-sub">售出 ${item.count} 张 / 销售额 ¥${formatMoney(item.sales)}</div>
-          </div>
-        `;
-      }).join("");
-      document.getElementById("timeBreakdownList").innerHTML =
-        timeHtml || `<div class="empty-tip" style="width:100%;">该时间范围内暂无已售数据</div>`;
+      document.getElementById("timeBreakdownList").innerHTML = sortedTimes.length
+        ? sortedTimes.map(t => {
+            const item = timeMap[t];
+            const color = item.profit >= 0 ? "#00b894" : "#d63031";
+            return `
+              <div class="time-card">
+                <div class="time-card-date">${escapeHtml(t)}</div>
+                <div class="time-card-profit" style="color:${color};">¥${formatMoney(item.profit)}</div>
+                <div class="time-card-sub">售出 ${item.count} 张 / 销售额 ¥${formatMoney(item.sales)}</div>
+              </div>
+            `;
+          }).join("")
+        : `<div class="empty-tip" style="width:100%;">该时间范围内暂无已售数据</div>`;
 
-      // 2. 游戏销售明细表格（联动日期范围 + 搜索过滤 + 排序）
+      // 2. 游戏销售明细表格（联动日期 + 搜索过滤 + 排序 + 置顶合计行）
       const gameStats = {};
       soldDiscs.forEach(disc => {
         const name = (disc.game_name || "未知游戏").trim();
         if (name === "历史游戏" || disc.is_historical) return;
-
-        if (!gameStats[name]) {
-          gameStats[name] = { name, sold_qty: 0, sales: 0, profit: 0 };
-        }
+        if (!gameStats[name]) gameStats[name] = { name, sold_qty: 0, sales: 0, profit: 0 };
         gameStats[name].sold_qty += 1;
         gameStats[name].sales += Number(disc.selling_price || 0);
         gameStats[name].profit += calcItemProfit(disc);
@@ -1319,66 +1301,47 @@
         .filter(row => !detailSearchKeyword || row.name.toLowerCase().includes(detailSearchKeyword))
         .sort((a, b) => {
           const diff = a[tableSortField] - b[tableSortField];
-          if (diff !== 0) return tableSortDir === "desc" ? -diff : diff;
-          return b.profit - a.profit;
+          return diff !== 0 ? (tableSortDir === "desc" ? -diff : diff) : b.profit - a.profit;
         });
 
-      document.getElementById("detailTableMeta").textContent = detailSearchKeyword
-        ? `匹配 ${detailRows.length} 款`
-        : `${detailRows.length} 款游戏`;
-
-      const tbody = document.getElementById("salesDetailTableBody");
-      if (detailRows.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" class="empty-tip">${detailSearchKeyword ? "没有匹配的游戏" : "该时间范围内暂无销售明细"}</td></tr>`;
-      } else {
-        tbody.innerHTML = detailRows.map(row => {
-          const profitColor = row.profit >= 0 ? "#00b894" : "#d63031";
-          const jsName = row.name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-          return `
-            <tr onclick="openGameDetailModal('${jsName}')">
-              <td><strong>${escapeHtml(row.name)}</strong></td>
-              <td class="num">${row.sold_qty} 张</td>
-              <td class="num">¥${formatMoney(row.sales)}</td>
-              <td class="num" style="color:${profitColor};font-weight:700;">¥${formatMoney(row.profit)}</td>
-            </tr>
-          `;
-        }).join("");
+      const metaEl = document.getElementById("detailTableMeta");
+      if (metaEl) {
+        metaEl.textContent = detailSearchKeyword ? `匹配 ${detailRows.length} 款游戏` : `${detailRows.length} 款游戏`;
       }
 
-      // 3. 区间运营效率指标
-      const metricsEl = document.getElementById("businessMetrics");
-      if (soldDiscs.length > 0) {
-        let totalSellPriceSum = 0;
-        let totalProfitSum = 0;
-        let totalCopiesSold = 0;
+      const tbody = document.getElementById("salesDetailTableBody");
+      if (tbody) {
+        if (!detailRows.length) {
+          tbody.innerHTML = `<tr><td colspan="4" class="empty-tip">${detailSearchKeyword ? "没有匹配的游戏" : "该时间范围内暂无销售明细"}</td></tr>`;
+        } else {
+          const totalSoldQty = detailRows.reduce((sum, r) => sum + r.sold_qty, 0);
+          const totalSales = detailRows.reduce((sum, r) => sum + r.sales, 0);
+          const totalProfit = detailRows.reduce((sum, r) => sum + r.profit, 0);
 
-        soldDiscs.forEach(d => {
-          totalSellPriceSum += Number(d.selling_price || 0);
-          totalProfitSum += calcItemProfit(d);
-          totalCopiesSold += d.is_historical ? Number(d.total_copies || 0) : 1;
-        });
+          const totalRowHtml = `
+            <tr class="total-row">
+              <td>合计（${detailRows.length} 款）</td>
+              <td class="num">${totalSoldQty} 张</td>
+              <td class="num">¥${formatMoney(totalSales)}</td>
+              <td class="num" style="color:${totalProfit >= 0 ? "#00b894" : "#d63031"};">¥${formatMoney(totalProfit)}</td>
+            </tr>
+          `;
 
-        const avgSalePrice = totalSellPriceSum / soldDiscs.length;
-        const avgProfitPerDisc = totalProfitSum / soldDiscs.length;
+          const bodyHtml = detailRows.map(row => {
+            const profitColor = row.profit >= 0 ? "#00b894" : "#d63031";
+            const jsName = escapeJsString(row.name);
+            return `
+              <tr onclick="openGameDetailModal('${jsName}')">
+                <td><strong>${escapeHtml(row.name)}</strong></td>
+                <td class="num">${row.sold_qty} 张</td>
+                <td class="num">¥${formatMoney(row.sales)}</td>
+                <td class="num" style="color:${profitColor};font-weight:700;">¥${formatMoney(row.profit)}</td>
+              </tr>
+            `;
+          }).join("");
 
-        metricsEl.innerHTML = `
-          <div class="metric-mini">
-            <div class="metric-mini-label">区间单盘平均净利润</div>
-            <div class="metric-mini-val" style="color:${avgProfitPerDisc >= 0 ? '#00b894' : '#d63031'};">
-              ¥${formatMoney(avgProfitPerDisc)}
-            </div>
-          </div>
-          <div class="metric-mini">
-            <div class="metric-mini-label">区间已售出盘数</div>
-            <div class="metric-mini-val">${totalCopiesSold} 张</div>
-          </div>
-          <div class="metric-mini">
-            <div class="metric-mini-label">平均售价</div>
-            <div class="metric-mini-val" style="color:#0984e3;">¥${formatMoney(avgSalePrice)}</div>
-          </div>
-        `;
-      } else {
-        metricsEl.innerHTML = `<div class="empty-tip" style="grid-column:1/-1;">暂无销售数据</div>`;
+          tbody.innerHTML = totalRowHtml + bodyHtml;
+        }
       }
     }
 
@@ -1391,29 +1354,28 @@
       currentGameName = gameName;
       const discs = rawDiscsData.filter(d => (d.game_name || "未知游戏").trim() === gameName);
       document.getElementById("modalTitle").textContent = `${gameName}（${discs.length} 条）`;
-      document.getElementById("modalBody").innerHTML = discs.length
-        ? discs.map(d => {
-            const isSold = d.status === "已售出";
-            const profit = isSold ? calcItemProfit(d) : 0;
-            return `
-              <div class="disc-item">
-                <div class="disc-info">
-                  <div>状态：<strong>${escapeHtml(d.status || "已入库")}</strong></div>
-                  <div>买入价：¥${formatMoney(d.purchase_price)}</div>
-                  <div>卖出价：${isSold ? "¥" + formatMoney(d.selling_price) : "-"}</div>
-                  <div>运费：${isSold ? "¥" + formatMoney(d.shipping_cost) : "-"}</div>
-                  <div>售出日期：${escapeHtml(d.sold_date || "-")}</div>
-                  <div>利润：${isSold ? `<strong style="color:${profit >= 0 ? '#00b894' : '#d63031'};">¥${formatMoney(profit)}</strong>` : "-"}</div>
-                </div>
-                <div class="disc-actions">
-                  ${!isSold ? `<button class="btn-sell" onclick="openSellModal('${d.id}')">标记售出</button>` : ""}
-                  <button class="btn-edit" onclick="openEditModal('${d.id}')">修改</button>
-                  <button class="btn-delete" onclick="deleteDisc('${d.id}')">删除</button>
-                </div>
-              </div>
-            `;
-          }).join("")
-        : `<div class="empty-tip">暂无明细记录</div>`;
+      document.getElementById("modalBody").innerHTML = discs.map(d => {
+        const isSold = d.status === "已售出";
+        const profit = isSold ? calcItemProfit(d) : 0;
+        const idStr = escapeJsString(d.id);
+        return `
+          <div class="disc-item">
+            <div class="disc-info">
+              <div>状态：<strong>${escapeHtml(d.status || "已入库")}</strong></div>
+              <div>买入价：¥${formatMoney(d.purchase_price)}</div>
+              <div>卖出价：${isSold ? `¥${formatMoney(d.selling_price)}` : "-"}</div>
+              <div>运费：${isSold ? `¥${formatMoney(d.shipping_cost)}` : "-"}</div>
+              <div>售出日期：${escapeHtml(d.sold_date || "-")}</div>
+              <div>利润：${isSold ? `<strong style="color:${profit >= 0 ? '#00b894' : '#d63031'};">¥${formatMoney(profit)}</strong>` : "-"}</div>
+            </div>
+            <div class="disc-actions">
+              ${!isSold ? `<button class="btn-sell" onclick="openSellModal('${idStr}')">标记售出</button>` : ""}
+              <button class="btn-edit" onclick="openEditModal('${idStr}')">修改</button>
+              <button class="btn-delete" onclick="deleteDisc('${idStr}')">删除</button>
+            </div>
+          </div>
+        `;
+      }).join("") || `<div class="empty-tip">暂无明细记录</div>`;
       document.getElementById("detailModal").style.display = "flex";
     }
 
@@ -1446,15 +1408,10 @@
         method: "PATCH",
         headers: {
           apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({
-          status: "已售出",
-          selling_price: sellPrice,
-          shipping_cost: shipCost,
-          sold_date: soldDate,
-          profit
-        })
+        body: JSON.stringify({ status: "已售出", selling_price: sellPrice, shipping_cost: shipCost, sold_date: soldDate, profit })
       }).then(() => {
         closeSellModal();
         refreshAfterMutation();
@@ -1491,16 +1448,10 @@
         method: "PATCH",
         headers: {
           apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({
-          purchase_price: buyPrice,
-          status,
-          selling_price: sellPrice,
-          shipping_cost: shipCost,
-          sold_date: soldDate,
-          profit
-        })
+        body: JSON.stringify({ purchase_price: buyPrice, status, selling_price: sellPrice, shipping_cost: shipCost, sold_date: soldDate, profit })
       }).then(() => {
         alert("✅ 修改成功");
         closeEditModal();
@@ -1512,13 +1463,19 @@
       if (!confirm("确定删除这条记录吗？")) return;
       fetch(`${SUPABASE_URL}/rest/v1/games_inventory?id=eq.${id}`, {
         method: "DELETE",
-        headers: { apikey: SUPABASE_KEY }
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`
+        }
       }).then(() => refreshAfterMutation());
     }
 
     function refreshAfterMutation() {
-      fetch(`${SUPABASE_URL}/rest/v1/games_inventory?select=*`, {
-        headers: { apikey: SUPABASE_KEY }
+      fetch(`${SUPABASE_URL}/rest/v1/games_inventory?select=*&limit=5000`, {
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`
+        }
       })
         .then(res => res.json())
         .then(data => {
@@ -1541,14 +1498,11 @@
         method: "POST",
         headers: {
           apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
           "Content-Type": "application/json",
           Prefer: "return=representation"
         },
-        body: JSON.stringify({
-          game_name: gameName,
-          purchase_price: purchasePrice,
-          status: "已入库"
-        })
+        body: JSON.stringify({ game_name: gameName, purchase_price: purchasePrice, status: "已入库" })
       }).then(() => refreshAfterMutation());
     }
 
