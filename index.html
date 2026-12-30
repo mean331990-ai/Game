@@ -375,8 +375,7 @@
 
     .table-wrap {
       width: 100%;
-      max-height: 420px;
-      overflow: auto;
+      overflow-x: auto;
       border-radius: 10px;
       background: #fff;
       border: 1px solid var(--border);
@@ -402,9 +401,6 @@
       color: var(--muted);
       font-weight: 700;
       user-select: none;
-      position: sticky;
-      top: 0;
-      z-index: 2;
     }
 
     .detail-table th.sortable {
@@ -425,9 +421,6 @@
       font-weight: 700;
       color: var(--text);
       border-bottom: 2px solid var(--border);
-      position: sticky;
-      top: 37px;
-      z-index: 1;
     }
 
     .detail-table tbody tr:not(.total-row) {
@@ -936,10 +929,6 @@
         .replace(/'/g, "&#39;");
     }
 
-    function escapeJsString(str) {
-      return String(str || "").replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-    }
-
     function calcItemProfit(disc) {
       const buyPrice = Number(disc.purchase_price || 0);
       const sellPrice = Number(disc.selling_price || 0);
@@ -957,16 +946,10 @@
     }
 
     function loadGames() {
-      fetch(`${SUPABASE_URL}/rest/v1/games_inventory?select=*&limit=5000`, {
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`
-        }
+      fetch(`${SUPABASE_URL}/rest/v1/games_inventory?select=*`, {
+        headers: { apikey: SUPABASE_KEY }
       })
-        .then(res => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return res.json();
-        })
+        .then(res => res.json())
         .then(data => {
           rawDiscsData = Array.isArray(data) ? data : [];
           renderDashboardAndList();
@@ -975,21 +958,21 @@
         .catch(error => {
           console.error("加载数据失败:", error);
           document.getElementById("result").innerHTML =
-            `<div style="text-align: center; color: #d63031; padding: 40px 0;">网络加载失败，请检查网络或跨域配置</div>`;
+            `<div style="text-align: center; color: #d63031; padding: 40px 0;">网络加载失败，请检查网络</div>`;
         });
     }
 
     function switchTab(filter, btnElement) {
       currentFilter = filter;
       document.querySelectorAll(".tab-btn").forEach(btn => btn.classList.remove("active"));
-      if (btnElement) btnElement.classList.add("active");
+      btnElement.classList.add("active");
       renderDashboardAndList();
     }
 
     function sortGamesBy(sortKey, btnElement) {
       currentSort = sortKey;
       document.querySelectorAll(".sort-btn").forEach(btn => btn.classList.remove("active"));
-      if (btnElement) btnElement.classList.add("active");
+      btnElement.classList.add("active");
       renderDashboardAndList();
     }
 
@@ -1096,7 +1079,7 @@
         const avgCost = g.total_qty > 0 ? Math.round(g.total_cost / g.total_qty) : 0;
         const avgProfit = g.sold_qty > 0 ? g.total_profit / g.sold_qty : 0;
         const safeName = escapeHtml(g.game_name);
-        const jsName = escapeJsString(g.game_name);
+        const jsName = g.game_name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 
         if (historicalDisc?.is_historical) {
           return `
@@ -1146,7 +1129,6 @@
 
     function updateRangeBadge() {
       const badge = document.getElementById("analyticsRangeBadge");
-      if (!badge) return;
       if (analyticsStartDate && analyticsEndDate) {
         badge.textContent = `${analyticsStartDate} ~ ${analyticsEndDate}`;
       } else if (analyticsStartDate) {
@@ -1212,7 +1194,7 @@
     function switchTimeDimension(dim, btnElement) {
       currentTimeDimension = dim;
       document.querySelectorAll(".time-btn").forEach(btn => btn.classList.remove("active"));
-      if (btnElement) btnElement.classList.add("active");
+      btnElement.classList.add("active");
       renderAnalytics();
     }
 
@@ -1258,7 +1240,6 @@
       if (analyticsStartDate) soldDiscs = soldDiscs.filter(d => d.sold_date >= analyticsStartDate);
       if (analyticsEndDate) soldDiscs = soldDiscs.filter(d => d.sold_date <= analyticsEndDate);
 
-      // 1. 时间维度明细卡片
       const timeMap = {};
       soldDiscs.forEach(disc => {
         let key = disc.sold_date;
@@ -1286,7 +1267,6 @@
           }).join("")
         : `<div class="empty-tip" style="width:100%;">该时间范围内暂无已售数据</div>`;
 
-      // 2. 游戏销售明细表格（联动日期 + 搜索过滤 + 排序 + 置顶合计行）
       const gameStats = {};
       soldDiscs.forEach(disc => {
         const name = (disc.game_name || "未知游戏").trim();
@@ -1323,13 +1303,13 @@
               <td>合计（${detailRows.length} 款）</td>
               <td class="num">${totalSoldQty} 张</td>
               <td class="num">¥${formatMoney(totalSales)}</td>
-              <td class="num" style="color:${totalProfit >= 0 ? "#00b894" : "#d63031"};">¥${formatMoney(totalProfit)}</td>
+              <td class="num" style="color:${totalProfit >= 0 ? '#00b894' : '#d63031'};">¥${formatMoney(totalProfit)}</td>
             </tr>
           `;
 
           const bodyHtml = detailRows.map(row => {
             const profitColor = row.profit >= 0 ? "#00b894" : "#d63031";
-            const jsName = escapeJsString(row.name);
+            const jsName = row.name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
             return `
               <tr onclick="openGameDetailModal('${jsName}')">
                 <td><strong>${escapeHtml(row.name)}</strong></td>
@@ -1357,7 +1337,6 @@
       document.getElementById("modalBody").innerHTML = discs.map(d => {
         const isSold = d.status === "已售出";
         const profit = isSold ? calcItemProfit(d) : 0;
-        const idStr = escapeJsString(d.id);
         return `
           <div class="disc-item">
             <div class="disc-info">
@@ -1369,9 +1348,9 @@
               <div>利润：${isSold ? `<strong style="color:${profit >= 0 ? '#00b894' : '#d63031'};">¥${formatMoney(profit)}</strong>` : "-"}</div>
             </div>
             <div class="disc-actions">
-              ${!isSold ? `<button class="btn-sell" onclick="openSellModal('${idStr}')">标记售出</button>` : ""}
-              <button class="btn-edit" onclick="openEditModal('${idStr}')">修改</button>
-              <button class="btn-delete" onclick="deleteDisc('${idStr}')">删除</button>
+              ${!isSold ? `<button class="btn-sell" onclick="openSellModal('${d.id}')">标记售出</button>` : ""}
+              <button class="btn-edit" onclick="openEditModal('${d.id}')">修改</button>
+              <button class="btn-delete" onclick="deleteDisc('${d.id}')">删除</button>
             </div>
           </div>
         `;
@@ -1406,11 +1385,7 @@
 
       fetch(`${SUPABASE_URL}/rest/v1/games_inventory?id=eq.${id}`, {
         method: "PATCH",
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          "Content-Type": "application/json"
-        },
+        headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
         body: JSON.stringify({ status: "已售出", selling_price: sellPrice, shipping_cost: shipCost, sold_date: soldDate, profit })
       }).then(() => {
         closeSellModal();
@@ -1446,11 +1421,7 @@
 
       fetch(`${SUPABASE_URL}/rest/v1/games_inventory?id=eq.${id}`, {
         method: "PATCH",
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          "Content-Type": "application/json"
-        },
+        headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
         body: JSON.stringify({ purchase_price: buyPrice, status, selling_price: sellPrice, shipping_cost: shipCost, sold_date: soldDate, profit })
       }).then(() => {
         alert("✅ 修改成功");
@@ -1463,19 +1434,13 @@
       if (!confirm("确定删除这条记录吗？")) return;
       fetch(`${SUPABASE_URL}/rest/v1/games_inventory?id=eq.${id}`, {
         method: "DELETE",
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`
-        }
+        headers: { apikey: SUPABASE_KEY }
       }).then(() => refreshAfterMutation());
     }
 
     function refreshAfterMutation() {
-      fetch(`${SUPABASE_URL}/rest/v1/games_inventory?select=*&limit=5000`, {
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`
-        }
+      fetch(`${SUPABASE_URL}/rest/v1/games_inventory?select=*`, {
+        headers: { apikey: SUPABASE_KEY }
       })
         .then(res => res.json())
         .then(data => {
@@ -1496,12 +1461,7 @@
 
       fetch(`${SUPABASE_URL}/rest/v1/games_inventory`, {
         method: "POST",
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          "Content-Type": "application/json",
-          Prefer: "return=representation"
-        },
+        headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json", Prefer: "return=representation" },
         body: JSON.stringify({ game_name: gameName, purchase_price: purchasePrice, status: "已入库" })
       }).then(() => refreshAfterMutation());
     }
