@@ -385,7 +385,6 @@
     .detail-table {
       width: 100%;
       border-collapse: collapse;
-      table-layout: fixed;
       font-size: 11.5px;
     }
 
@@ -394,29 +393,15 @@
       padding: 9px 6px;
       border-bottom: 1px solid #eef1f5;
       text-align: left;
-      overflow: hidden;
-      text-overflow: ellipsis;
       white-space: nowrap;
     }
 
-    .detail-table th:nth-child(1),
-    .detail-table td:nth-child(1) {
-      width: 38%;
-    }
-
-    .detail-table th:nth-child(2),
-    .detail-table td:nth-child(2) {
-      width: 17%;
-    }
-
-    .detail-table th:nth-child(3),
-    .detail-table td:nth-child(3) {
-      width: 23%;
-    }
-
-    .detail-table th:nth-child(4),
-    .detail-table td:nth-child(4) {
-      width: 22%;
+    .detail-table th:first-child,
+    .detail-table td:first-child {
+      width: 100%;
+      max-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .detail-table th {
@@ -469,16 +454,18 @@
     #result {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 10px;
     }
 
+    /* 卡片：左右并排，手机端也不折成上下两层 */
     .card {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
       background: var(--card);
-      border-radius: 16px;
-      padding: 12px;
+      border-radius: 14px;
+      padding: 10px 12px;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
       cursor: pointer;
       transition: transform 0.15s ease;
@@ -497,9 +484,9 @@
     }
 
     .cover {
-      width: 76px;
-      height: 104px;
-      border-radius: 12px;
+      width: 60px;
+      height: 82px;
+      border-radius: 8px;
       object-fit: cover;
       background: #dfe6e9;
       border: 1px solid var(--border);
@@ -512,7 +499,7 @@
     }
 
     .details h2 {
-      margin: 0 0 6px 0;
+      margin: 0 0 4px 0;
       font-size: 14px;
       font-weight: 700;
       overflow: hidden;
@@ -521,10 +508,11 @@
     }
 
     .total-qty {
-      margin-top: 4px;
+      margin-top: 2px;
       font-size: 11px;
       color: var(--muted);
       font-weight: 600;
+      white-space: nowrap;
     }
 
     .qty-value {
@@ -534,13 +522,13 @@
     }
 
     .card-right {
-      width: 175px;
+      width: 176px;
       flex-shrink: 0;
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 6px;
+      gap: 4px 8px;
       background: #f8f9fa;
-      padding: 8px;
+      padding: 7px 9px;
       border-radius: 10px;
       border-left: 3px solid var(--primary);
     }
@@ -548,18 +536,21 @@
     .stat-item {
       display: flex;
       flex-direction: column;
+      min-width: 0;
     }
 
     .stat-label {
       font-size: 10px;
       color: var(--muted);
       font-weight: 600;
+      white-space: nowrap;
     }
 
     .stat-val {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
       color: var(--text);
+      white-space: nowrap;
     }
 
     .floating-btns {
@@ -730,16 +721,39 @@
       }
 
       .card {
-        flex-direction: column;
-        align-items: stretch;
+        gap: 8px;
+        padding: 9px 10px;
+      }
+
+      .cover {
+        width: 48px;
+        height: 66px;
+      }
+
+      .details h2 {
+        font-size: 13px;
+      }
+
+      .total-qty {
+        font-size: 10.5px;
+      }
+
+      .qty-value {
+        font-size: 11px;
       }
 
       .card-right {
-        width: 100%;
-        margin-top: 10px;
-        border-left: none;
-        border-top: 3px solid var(--primary);
-        grid-template-columns: repeat(4, 1fr);
+        width: 150px;
+        padding: 6px 8px;
+        gap: 3px 6px;
+      }
+
+      .stat-label {
+        font-size: 9.5px;
+      }
+
+      .stat-val {
+        font-size: 10.5px;
       }
     }
   </style>
@@ -935,7 +949,6 @@
   <script>
     const SUPABASE_URL = "https://kjsxeznhnhlfoyozffjf.supabase.co";
     const SUPABASE_KEY = "sb_publishable_q4JWDPQly0ijCl43f2ODEw_7-vcNUIq";
-    const GAME_NAME_MAX_CHARS = 8;
 
     let rawDiscsData = [];
     let currentFilter = "in_stock";
@@ -945,7 +958,6 @@
     let analyticsEndDate = null;
     let currentGameName = "";
 
-    // 明细表排序与搜索状态（默认按总利润降序）
     let tableSortField = "profit";
     let tableSortDir = "desc";
     let detailSearchKeyword = "";
@@ -964,12 +976,6 @@
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
-    }
-
-    function truncateGameName(name, maxChars = GAME_NAME_MAX_CHARS) {
-      const chars = Array.from(String(name || ""));
-      if (chars.length <= maxChars) return String(name || "");
-      return chars.slice(0, maxChars).join("") + "…";
     }
 
     function calcItemProfit(disc) {
@@ -1119,7 +1125,7 @@
         const historicalDisc = g.discs.find(x => x.is_historical);
         const profitColor = g.total_profit > 0 ? "#00b894" : g.total_profit < 0 ? "#d63031" : "#636e72";
         const coverUrl = g.cover_url && g.cover_url.trim() ? escapeHtml(g.cover_url) : "";
-        const avgCost = g.total_qty > 0 ? Math.round(g.total_cost / g.total_qty) : 0;
+        const avgCost = g.total_qty > 0 ? g.total_cost / g.total_qty : 0;
         const avgProfit = g.sold_qty > 0 ? g.total_profit / g.sold_qty : 0;
         const safeName = escapeHtml(g.game_name);
         const jsName = g.game_name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
@@ -1130,9 +1136,9 @@
               <div class="card-left">
                 <img class="cover" src="${coverUrl}" alt="封面">
                 <div class="details">
-                  <h2>${safeName}</h2>
-                  <div class="total-qty">总利润 <span class="qty-value" style="color:${profitColor};">¥${formatMoney(g.total_profit)}</span></div>
+                  <h2 title="${safeName}">${safeName}</h2>
                   <div class="total-qty">均利润 <span class="qty-value" style="color:#00b894;">¥${formatMoney(avgProfit)}</span></div>
+                  <div class="total-qty">总利润 <span class="qty-value" style="color:${profitColor};">¥${formatMoney(g.total_profit)}</span></div>
                 </div>
               </div>
               <div class="card-right">
@@ -1150,7 +1156,7 @@
             <div class="card-left">
               <img class="cover" src="${coverUrl}" alt="封面">
               <div class="details">
-                <h2>${safeName}</h2>
+                <h2 title="${safeName}">${safeName}</h2>
                 <div class="total-qty">总数量 <span class="qty-value">${g.total_qty + g.sold_qty}张</span></div>
                 <div class="total-qty">均利润 <span class="qty-value" style="color:${avgProfit >= 0 ? '#00b894' : '#d63031'};">¥${formatMoney(avgProfit)}</span></div>
                 <div class="total-qty">总利润 <span class="qty-value" style="color:${profitColor};">¥${formatMoney(g.total_profit)}</span></div>
@@ -1353,10 +1359,10 @@
           const bodyHtml = detailRows.map(row => {
             const profitColor = row.profit >= 0 ? "#00b894" : "#d63031";
             const jsName = row.name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-            const shortName = truncateGameName(row.name);
+            const safeName = escapeHtml(row.name);
             return `
               <tr onclick="openGameDetailModal('${jsName}')">
-                <td title="${escapeHtml(row.name)}"><strong>${escapeHtml(shortName)}</strong></td>
+                <td title="${safeName}"><strong>${safeName}</strong></td>
                 <td class="num">${row.sold_qty}</td>
                 <td class="num">¥${formatMoney(row.sales)}</td>
                 <td class="num" style="color:${profitColor};font-weight:700;">¥${formatMoney(row.profit)}</td>
