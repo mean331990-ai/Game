@@ -193,6 +193,7 @@
     .time-dimension-tabs {
       display: flex;
       gap: 6px;
+      margin-bottom: 14px;
     }
 
     .time-btn, .preset-btn {
@@ -219,7 +220,7 @@
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
-      margin-bottom: 14px;
+      margin-bottom: 10px;
       background: #f8f9fa;
       padding: 10px;
       border-radius: 10px;
@@ -306,7 +307,7 @@
     .panel-box {
       background: #f8f9fa;
       border-radius: 12px;
-      padding: 12px;
+      padding: 10px;
     }
 
     .panel-box-header {
@@ -337,8 +338,8 @@
     }
 
     .table-search-input {
-      width: 170px;
-      padding: 6px 26px 6px 10px;
+      width: 150px;
+      padding: 6px 24px 6px 10px;
       border: 1px solid var(--border);
       border-radius: 999px;
       font-size: 12px;
@@ -375,7 +376,7 @@
 
     .table-wrap {
       width: 100%;
-      overflow-x: auto;
+      overflow-x: hidden;
       border-radius: 10px;
       background: #fff;
       border: 1px solid var(--border);
@@ -384,16 +385,38 @@
     .detail-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 12px;
-      min-width: 380px;
+      table-layout: fixed;
+      font-size: 11.5px;
     }
 
     .detail-table th,
     .detail-table td {
-      padding: 10px 10px;
+      padding: 9px 6px;
       border-bottom: 1px solid #eef1f5;
       text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    .detail-table th:nth-child(1),
+    .detail-table td:nth-child(1) {
+      width: 38%;
+    }
+
+    .detail-table th:nth-child(2),
+    .detail-table td:nth-child(2) {
+      width: 17%;
+    }
+
+    .detail-table th:nth-child(3),
+    .detail-table td:nth-child(3) {
+      width: 23%;
+    }
+
+    .detail-table th:nth-child(4),
+    .detail-table td:nth-child(4) {
+      width: 22%;
     }
 
     .detail-table th {
@@ -689,8 +712,21 @@
     }
 
     @media (max-width: 600px) {
+      .analytics-panel {
+        padding: 12px;
+      }
+
       .table-search-input {
-        width: 140px;
+        width: 128px;
+      }
+
+      .detail-table {
+        font-size: 11px;
+      }
+
+      .detail-table th,
+      .detail-table td {
+        padding: 8px 4px;
       }
 
       .card {
@@ -737,12 +773,6 @@
           <h2>📈 财务与销量分析</h2>
           <span id="analyticsRangeBadge" class="active-range-badge">全部时间</span>
         </div>
-
-        <div class="time-dimension-tabs">
-          <button class="time-btn active" onclick="switchTimeDimension('month', this)">按月</button>
-          <button class="time-btn" onclick="switchTimeDimension('year', this)">按年</button>
-          <button class="time-btn" onclick="switchTimeDimension('day', this)">按日</button>
-        </div>
       </div>
 
       <div class="custom-date-bar">
@@ -758,6 +788,12 @@
           <input type="date" id="customEndDate" class="date-input">
           <button type="button" class="btn-query" onclick="applyCustomDateRange()">查询</button>
         </div>
+      </div>
+
+      <div class="time-dimension-tabs">
+        <button class="time-btn active" onclick="switchTimeDimension('month', this)">按月</button>
+        <button class="time-btn" onclick="switchTimeDimension('year', this)">按年</button>
+        <button class="time-btn" onclick="switchTimeDimension('day', this)">按日</button>
       </div>
 
       <div id="timeBreakdownList" class="time-breakdown-grid"></div>
@@ -791,9 +827,9 @@
               <thead>
                 <tr>
                   <th>游戏名</th>
-                  <th class="num sortable" onclick="toggleTableSort('sold_qty')">卖出张数 <span id="sortSoldArrow"></span></th>
+                  <th class="num sortable" onclick="toggleTableSort('sold_qty')">卖出 <span id="sortSoldArrow"></span></th>
                   <th class="num sortable" onclick="toggleTableSort('sales')">销售额 <span id="sortSalesArrow"></span></th>
-                  <th class="num sortable" onclick="toggleTableSort('profit')">总利润 <span id="sortProfitArrow">↓</span></th>
+                  <th class="num sortable" onclick="toggleTableSort('profit')">利润 <span id="sortProfitArrow">↓</span></th>
                 </tr>
               </thead>
               <tbody id="salesDetailTableBody">
@@ -899,6 +935,7 @@
   <script>
     const SUPABASE_URL = "https://kjsxeznhnhlfoyozffjf.supabase.co";
     const SUPABASE_KEY = "sb_publishable_q4JWDPQly0ijCl43f2ODEw_7-vcNUIq";
+    const GAME_NAME_MAX_CHARS = 8;
 
     let rawDiscsData = [];
     let currentFilter = "in_stock";
@@ -927,6 +964,12 @@
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;")
         .replace(/'/g, "&#39;");
+    }
+
+    function truncateGameName(name, maxChars = GAME_NAME_MAX_CHARS) {
+      const chars = Array.from(String(name || ""));
+      if (chars.length <= maxChars) return String(name || "");
+      return chars.slice(0, maxChars).join("") + "…";
     }
 
     function calcItemProfit(disc) {
@@ -1286,7 +1329,7 @@
 
       const metaEl = document.getElementById("detailTableMeta");
       if (metaEl) {
-        metaEl.textContent = detailSearchKeyword ? `匹配 ${detailRows.length} 款游戏` : `${detailRows.length} 款游戏`;
+        metaEl.textContent = detailSearchKeyword ? `匹配 ${detailRows.length} 款` : `${detailRows.length} 款`;
       }
 
       const tbody = document.getElementById("salesDetailTableBody");
@@ -1300,8 +1343,8 @@
 
           const totalRowHtml = `
             <tr class="total-row">
-              <td>合计（${detailRows.length} 款）</td>
-              <td class="num">${totalSoldQty} 张</td>
+              <td title="合计（${detailRows.length} 款）">合计（${detailRows.length} 款）</td>
+              <td class="num">${totalSoldQty}</td>
               <td class="num">¥${formatMoney(totalSales)}</td>
               <td class="num" style="color:${totalProfit >= 0 ? '#00b894' : '#d63031'};">¥${formatMoney(totalProfit)}</td>
             </tr>
@@ -1310,10 +1353,11 @@
           const bodyHtml = detailRows.map(row => {
             const profitColor = row.profit >= 0 ? "#00b894" : "#d63031";
             const jsName = row.name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+            const shortName = truncateGameName(row.name);
             return `
               <tr onclick="openGameDetailModal('${jsName}')">
-                <td><strong>${escapeHtml(row.name)}</strong></td>
-                <td class="num">${row.sold_qty} 张</td>
+                <td title="${escapeHtml(row.name)}"><strong>${escapeHtml(shortName)}</strong></td>
+                <td class="num">${row.sold_qty}</td>
                 <td class="num">¥${formatMoney(row.sales)}</td>
                 <td class="num" style="color:${profitColor};font-weight:700;">¥${formatMoney(row.profit)}</td>
               </tr>
