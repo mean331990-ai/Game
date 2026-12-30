@@ -35,10 +35,47 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    h1 {
+    .app-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 8px 0 12px;
+    }
+
+    .app-header h1 {
       font-size: 22px;
-      margin: 12px 0;
+      margin: 0;
       color: var(--text);
+    }
+
+    .btn-refresh {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 7px 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+      transition: all 0.2s;
+    }
+
+    .btn-refresh:active {
+      transform: scale(0.96);
+    }
+
+    .btn-refresh.loading .refresh-icon {
+      display: inline-block;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
     }
 
     .btn-edit {
@@ -390,7 +427,7 @@
 
     .detail-table th,
     .detail-table td {
-      padding: 9px 6px;
+      padding: 9px 5px;
       border-bottom: 1px solid #eef1f5;
       text-align: left;
       white-space: nowrap;
@@ -608,6 +645,9 @@
     .modal-header h2 {
       margin: 0;
       font-size: 16px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .close-btn {
@@ -620,6 +660,32 @@
     .modal-body {
       padding: 16px;
       overflow-y: auto;
+    }
+
+    /* 单个游戏弹窗顶部操作区（新增同款 + 修改封面） */
+    .modal-game-toolbar {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .btn-toolbar {
+      flex: 1;
+      padding: 9px 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+    }
+
+    .btn-add-copy {
+      background: var(--primary);
+    }
+
+    .btn-cover-edit {
+      background: var(--info);
     }
 
     .disc-item {
@@ -712,12 +778,12 @@
       }
 
       .detail-table {
-        font-size: 11px;
+        font-size: 10.5px;
       }
 
       .detail-table th,
       .detail-table td {
-        padding: 8px 4px;
+        padding: 7px 3px;
       }
 
       .card {
@@ -760,7 +826,12 @@
 </head>
 <body>
   <div id="app">
-    <h1>🎮 六六游戏账本</h1>
+    <div class="app-header">
+      <h1>🎮 六六游戏账本</h1>
+      <button type="button" id="refreshBtn" class="btn-refresh" onclick="loadGames(true)">
+        <span class="refresh-icon">🔄</span> 刷新
+      </button>
+    </div>
 
     <div id="summary">加载统计...</div>
 
@@ -815,7 +886,7 @@
       <div class="analytics-section">
         <div class="panel-box">
           <div class="panel-box-header">
-            <h3>📋 游戏销售明细（按总利润排序）</h3>
+            <h3>📋 游戏销售明细</h3>
             <div class="panel-box-controls">
               <div class="table-search-wrap">
                 <input
@@ -844,10 +915,11 @@
                   <th class="num sortable" onclick="toggleTableSort('sold_qty')">卖出 <span id="sortSoldArrow"></span></th>
                   <th class="num sortable" onclick="toggleTableSort('sales')">销售额 <span id="sortSalesArrow"></span></th>
                   <th class="num sortable" onclick="toggleTableSort('profit')">利润 <span id="sortProfitArrow">↓</span></th>
+                  <th class="num sortable" onclick="toggleTableSort('roi')">收益率 <span id="sortRoiArrow"></span></th>
                 </tr>
               </thead>
               <tbody id="salesDetailTableBody">
-                <tr><td colspan="4" class="empty-tip">加载中...</td></tr>
+                <tr><td colspan="5" class="empty-tip">加载中...</td></tr>
               </tbody>
             </table>
           </div>
@@ -987,6 +1059,12 @@
         : (sellPrice - buyPrice - shipCost);
     }
 
+    function calcRoi(profit, sales) {
+      const cost = sales - profit;
+      if (cost <= 0) return null;
+      return Math.round((profit / cost) * 100);
+    }
+
     function formatLocalDate(date) {
       const y = date.getFullYear();
       const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -994,20 +1072,38 @@
       return `${y}-${m}-${d}`;
     }
 
-    function loadGames() {
+    function loadGames(isManualRefresh = false) {
+      const refreshBtn = document.getElementById("refreshBtn");
+      if (refreshBtn) refreshBtn.classList.add("loading");
+
       fetch(`${SUPABASE_URL}/rest/v1/games_inventory?select=*`, {
         headers: { apikey: SUPABASE_KEY }
       })
-        .then(res => res.json())
+        .then(res => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
         .then(data => {
           rawDiscsData = Array.isArray(data) ? data : [];
           renderDashboardAndList();
           renderAnalytics();
+          if (currentGameName && document.getElementById("detailModal").style.display === "flex") {
+            openGameDetailModal(currentGameName);
+          }
+          if (isManualRefresh) {
+            refreshBtn.innerHTML = `<span class="refresh-icon">✅</span> 已刷新`;
+            setTimeout(() => {
+              refreshBtn.innerHTML = `<span class="refresh-icon">🔄</span> 刷新`;
+            }, 900);
+          }
         })
         .catch(error => {
           console.error("加载数据失败:", error);
           document.getElementById("result").innerHTML =
-            `<div style="text-align: center; color: #d63031; padding: 40px 0;">网络加载失败，请检查网络</div>`;
+            `<div style="text-align: center; color: #d63031; padding: 40px 0;">网络或数据库加载失败，请点击右上角刷新重试</div>`;
+        })
+        .finally(() => {
+          if (refreshBtn) refreshBtn.classList.remove("loading");
         });
     }
 
@@ -1279,6 +1375,7 @@
       document.getElementById("sortSoldArrow").textContent = tableSortField === "sold_qty" ? arrow : "";
       document.getElementById("sortSalesArrow").textContent = tableSortField === "sales" ? arrow : "";
       document.getElementById("sortProfitArrow").textContent = tableSortField === "profit" ? arrow : "";
+      document.getElementById("sortRoiArrow").textContent = tableSortField === "roi" ? arrow : "";
     }
 
     function renderAnalytics() {
@@ -1320,16 +1417,22 @@
       soldDiscs.forEach(disc => {
         const name = (disc.game_name || "未知游戏").trim();
         if (name === "历史游戏" || disc.is_historical) return;
-        if (!gameStats[name]) gameStats[name] = { name, sold_qty: 0, sales: 0, profit: 0 };
+        if (!gameStats[name]) gameStats[name] = { name, sold_qty: 0, sales: 0, profit: 0, roi: null };
         gameStats[name].sold_qty += 1;
         gameStats[name].sales += Number(disc.selling_price || 0);
         gameStats[name].profit += calcItemProfit(disc);
       });
 
       const detailRows = Object.values(gameStats)
+        .map(row => ({
+          ...row,
+          roi: calcRoi(row.profit, row.sales)
+        }))
         .filter(row => !detailSearchKeyword || row.name.toLowerCase().includes(detailSearchKeyword))
         .sort((a, b) => {
-          const diff = a[tableSortField] - b[tableSortField];
+          const valA = a[tableSortField] ?? -Infinity;
+          const valB = b[tableSortField] ?? -Infinity;
+          const diff = valA - valB;
           return diff !== 0 ? (tableSortDir === "desc" ? -diff : diff) : b.profit - a.profit;
         });
 
@@ -1341,18 +1444,20 @@
       const tbody = document.getElementById("salesDetailTableBody");
       if (tbody) {
         if (!detailRows.length) {
-          tbody.innerHTML = `<tr><td colspan="4" class="empty-tip">${detailSearchKeyword ? "没有匹配的游戏" : "该时间范围内暂无销售明细"}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="5" class="empty-tip">${detailSearchKeyword ? "没有匹配的游戏" : "该时间范围内暂无销售明细"}</td></tr>`;
         } else {
           const totalSoldQty = detailRows.reduce((sum, r) => sum + r.sold_qty, 0);
           const totalSales = detailRows.reduce((sum, r) => sum + r.sales, 0);
           const totalProfit = detailRows.reduce((sum, r) => sum + r.profit, 0);
+          const totalRoi = calcRoi(totalProfit, totalSales);
 
           const totalRowHtml = `
             <tr class="total-row">
-              <td title="合计（${detailRows.length} 款）">合计（${detailRows.length} 款）</td>
+              <td title="合计（${detailRows.length} 款）">合计(${detailRows.length}款)</td>
               <td class="num">${totalSoldQty}</td>
               <td class="num">¥${formatMoney(totalSales)}</td>
               <td class="num" style="color:${totalProfit >= 0 ? '#00b894' : '#d63031'};">¥${formatMoney(totalProfit)}</td>
+              <td class="num" style="color:${totalProfit >= 0 ? '#00b894' : '#d63031'};">${totalRoi === null ? '-' : totalRoi + '%'}</td>
             </tr>
           `;
 
@@ -1366,6 +1471,7 @@
                 <td class="num">${row.sold_qty}</td>
                 <td class="num">¥${formatMoney(row.sales)}</td>
                 <td class="num" style="color:${profitColor};font-weight:700;">¥${formatMoney(row.profit)}</td>
+                <td class="num" style="color:${profitColor};font-weight:700;">${row.roi === null ? '-' : row.roi + '%'}</td>
               </tr>
             `;
           }).join("");
@@ -1383,8 +1489,19 @@
     function openGameDetailModal(gameName) {
       currentGameName = gameName;
       const discs = rawDiscsData.filter(d => (d.game_name || "未知游戏").trim() === gameName);
+      const currentCover = (discs.find(d => d.cover_url && d.cover_url.trim())?.cover_url || "").trim();
+      const jsName = gameName.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+
       document.getElementById("modalTitle").textContent = `${gameName}（${discs.length} 条）`;
-      document.getElementById("modalBody").innerHTML = discs.map(d => {
+
+      const toolbarHtml = `
+        <div class="modal-game-toolbar">
+          <button type="button" class="btn-toolbar btn-add-copy" onclick="handleAddCopyForGame('${jsName}')">➕ 新增入库</button>
+          <button type="button" class="btn-toolbar btn-cover-edit" onclick="handleEditCover('${jsName}')">🖼️ 调整封面</button>
+        </div>
+      `;
+
+      const listHtml = discs.map(d => {
         const isSold = d.status === "已售出";
         const profit = isSold ? calcItemProfit(d) : 0;
         return `
@@ -1405,7 +1522,66 @@
           </div>
         `;
       }).join("") || `<div class="empty-tip">暂无明细记录</div>`;
+
+      document.getElementById("modalBody").innerHTML = toolbarHtml + listHtml;
       document.getElementById("detailModal").style.display = "flex";
+    }
+
+    function handleAddCopyForGame(gameName) {
+      const priceStr = prompt(`为「${gameName}」新增一张入库，请输入买入价 (¥)：`);
+      if (priceStr === null || priceStr.trim() === "") return;
+      const purchasePrice = Number(priceStr);
+      if (Number.isNaN(purchasePrice)) {
+        alert("请输入有效的数字金额");
+        return;
+      }
+
+      const existingDisc = rawDiscsData.find(d => (d.game_name || "").trim() === gameName && d.cover_url);
+      const payload = {
+        game_name: gameName,
+        purchase_price: purchasePrice,
+        status: "已入库"
+      };
+      if (existingDisc?.cover_url) {
+        payload.cover_url = existingDisc.cover_url;
+      }
+
+      fetch(`${SUPABASE_URL}/rest/v1/games_inventory`, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_KEY,
+          "Content-Type": "application/json",
+          Prefer: "return=representation"
+        },
+        body: JSON.stringify(payload)
+      })
+        .then(res => {
+          if (!res.ok) throw new Error("新增失败");
+          return refreshAfterMutation();
+        })
+        .catch(() => alert("新增失败，请检查网络"));
+    }
+
+    function handleEditCover(gameName) {
+      const existingDisc = rawDiscsData.find(d => (d.game_name || "").trim() === gameName && d.cover_url);
+      const currentUrl = existingDisc?.cover_url || "";
+      const newUrl = prompt(`请输入「${gameName}」的新封面图片链接 (URL)：`, currentUrl);
+      if (newUrl === null) return;
+
+      fetch(`${SUPABASE_URL}/rest/v1/games_inventory?game_name=eq.${encodeURIComponent(gameName)}`, {
+        method: "PATCH",
+        headers: {
+          apikey: SUPABASE_KEY,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ cover_url: newUrl.trim() })
+      })
+        .then(res => {
+          if (!res.ok) throw new Error("更新封面失败");
+          alert("✅ 封面已更新");
+          return refreshAfterMutation();
+        })
+        .catch(() => alert("更新封面失败，请检查网络"));
     }
 
     function closeModal() {
@@ -1489,7 +1665,7 @@
     }
 
     function refreshAfterMutation() {
-      fetch(`${SUPABASE_URL}/rest/v1/games_inventory?select=*`, {
+      return fetch(`${SUPABASE_URL}/rest/v1/games_inventory?select=*`, {
         headers: { apikey: SUPABASE_KEY }
       })
         .then(res => res.json())
